@@ -1,4 +1,4 @@
 package com.example.analysis
 
-class FinancialAnalyzer {
+class RevenueAnalyzer {
 }
