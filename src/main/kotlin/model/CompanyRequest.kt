@@ -1,4 +1,5 @@
 package com.example.model
 
-class CompanyRequest {
-}
+data class CompanyRequest(
+    val symbol: String
+)
