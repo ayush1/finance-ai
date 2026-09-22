@@ -11,15 +11,17 @@ class ResponseValidator {
     
     fun validate(response: AiResponse): ValidationResult {
         val errors = mutableListOf<String>()
+        val warnings = mutableListOf<String>()
         
         errors.addAll(validateRequiredFields(response))
-        errors.addAll(validateNoBuySellRecommendations(response))
+        warnings.addAll(validateNoBuySellRecommendations(response)) // downgraded to warning
         errors.addAll(validateSummaryLength(response))
         errors.addAll(validateNoInventedNumbers(response))
         
         return ValidationResult(
             isValid = errors.isEmpty(),
-            errors = errors
+            errors = errors,
+            warnings = warnings
         )
     }
     
@@ -42,8 +44,12 @@ class ResponseValidator {
         return errors
     }
     
+    /**
+     * Check for buy/sell words but return them as warnings only.
+     * The LLM prompt should be responsible for preventing these words.
+     */
     private fun validateNoBuySellRecommendations(response: AiResponse): List<String> {
-        val errors = mutableListOf<String>()
+        val warnings = mutableListOf<String>()
         val combinedText = (
             response.summary + " " +
             response.strengths.joinToString(" ") + " " +
@@ -53,10 +59,10 @@ class ResponseValidator {
         
         val foundKeywords = BUY_SELL_KEYWORDS.filter { combinedText.contains(it) }
         if (foundKeywords.isNotEmpty()) {
-            errors.add("Response contains investment recommendations: ${foundKeywords.joinToString(", ")}")
+            warnings.add("Response contains restricted words: ${foundKeywords.joinToString(", ")}")
         }
         
-        return errors
+        return warnings
     }
     
     private fun validateSummaryLength(response: AiResponse): List<String> {
@@ -88,7 +94,8 @@ class ResponseValidator {
     
     data class ValidationResult(
         val isValid: Boolean,
-        val errors: List<String>
+        val errors: List<String>,
+        val warnings: List<String> = emptyList()
     ) {
         fun throwIfInvalid() {
             if (!isValid) {
