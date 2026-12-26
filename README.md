@@ -1,33 +1,37 @@
 # finance-ai
 
-This project was created using the [Ktor Project Generator](https://start.ktor.io).
+Ktor (Kotlin/JVM 21) backend that turns a company's financial metrics into a plain-language explanation using an LLM.
 
-Here are some useful links to get you started:
+## API
 
-* [Ktor Documentation](https://ktor.io/docs/home.html)
-* [Ktor GitHub page](https://github.com/ktorio/ktor)
-* [Ktor Slack chat](https://app.slack.com/client/T09229ZC6/C0A974TJ9). [Request an invite](https://surveys.jetbrains.com/s3/kotlin-slack-sign-up).
+| Endpoint | Description |
+|---|---|
+| `GET /health` | `{"status":"ok","ai":"mock\|openai:<model>"}` |
+| `GET /api/v1/companies/{symbol}/explanation` | 200 explanation, 400 bad symbol, 404 unknown symbol, 502 AI failure |
 
-## Features
+## Configuration (environment variables)
 
-Here's a list of features included in this project:
+| Var | Default | Notes |
+|---|---|---|
+| `PORT` | `8080` | |
+| `OPENAI_API_KEY` | _unset_ | Unset = `MockAiClient` (static fake text, warning logged at startup) |
+| `OPENAI_MODEL` | `gpt-4o-mini` | |
+| `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Any OpenAI-compatible endpoint (Groq, Gemini, ...) |
+| `DATABASE_URL` | _unset_ | Postgres (`postgres://user:pass@host:5432/db?sslmode=require` or `jdbc:postgresql://...`). Unset = in-memory cache only. Table `company_explanations` is created at startup |
+| `REFRESH_INTERVAL_HOURS` | `24` | Background job re-fetches data and calls the AI only if it changed; `0` disables. Needs `DATABASE_URL` |
+| `EXPLANATION_TTL_HOURS` | `168` | How long a stored explanation is served before regenerating |
 
-| Name | Description |
-|------|-------------|
-
-## Building & Running
-
-To build or run the project, use one of the following tasks:
-
-| Task              | Description       |
-|-------------------|-------------------|
-| `./gradlew test`  | Run the tests     |
-| `./gradlew build` | Build the project |
-| `./gradlew run`   | Run the server    |
-
-If the server starts successfully, you'll see the following output:
+## Build & run
 
 ```
-2024-12-04 14:32:45.584 [main] INFO  Application - Application started in 0.303 seconds.
-2024-12-04 14:32:45.682 [main] INFO  Application - Responding at http://0.0.0.0:8080
+./gradlew test
+./gradlew buildFatJar            # -> build/libs/finance-ai.jar
+OPENAI_API_KEY=... java -jar build/libs/finance-ai.jar
+
+docker build -t finance-ai . && docker run -p 8080:8080 -e OPENAI_API_KEY=... finance-ai
 ```
+
+## Known gaps
+
+- Financial data and peer benchmarks are mock (`MockFinancialDataProviderImpl`, `PeerBenchmarkingService`); only INFY and TCS exist.
+- `database/`, `repository/`, `ingestion/`, `scheduler/` are empty stubs; stored explanations are only invalidated by TTL, prompt version (`PromptBuilder.VERSION`) or model change; refresh is change-detection polling, not tied to an earnings calendar.

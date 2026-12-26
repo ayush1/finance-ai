@@ -1,51 +1,42 @@
 package com.example.ai
 
 import com.example.model.CompanyIntelligence
+import java.util.Locale
 
 class PromptBuilder {
+    companion object {
+        /** Bump when the prompt changes so stored explanations are regenerated. */
+        const val VERSION = "1"
+    }
+
     fun build(intel: CompanyIntelligence): String {
-        val growthAnalysis = intel.growthAnalysis
-        val profitabilityAnalysis = intel.profitabilityAnalysis
-        val debtAnalysis = intel.debtAnalysis
-        val cashFlowAnalysis = intel.cashFlowAnalysis
-        val valuationAnalysis = intel.valuationAnalysis
-        val ownershipAnalysis = intel.ownershipAnalysis
+        val growth = intel.growthAnalysis
+        val profit = intel.profitabilityAnalysis
+        val debt = intel.debtAnalysis
+        val cash = intel.cashFlowAnalysis.rawInputs
+        val valuation = intel.valuationAnalysis.rawInputs
+        val own = intel.ownershipAnalysis.rawInputs
 
-        val revenueHistory = growthAnalysis.rawInputs.revenueHistory.let {
-            if (it.isNotEmpty()) it.joinToString(" → ") else "N/A"
-        }
-
-        val evidenceSection = listOf(
-            growthAnalysis.evidence,
-            profitabilityAnalysis.evidence,
-            debtAnalysis.evidence
-        ).flatten().takeIf { it.isNotEmpty() }?.let { evidenceList ->
-            "EVIDENCE\n|" + evidenceList.joinToString("\n|") {
-                "${it.metric}: ${it.value} (${it.rating})"
-            }
-        } ?: ""
-
-        val cashFlowInputs = cashFlowAnalysis.rawInputs
-        val valuationInputs = valuationAnalysis.rawInputs
-        val ownershipInputs = ownershipAnalysis.rawInputs
+        val g = growth.rawInputs
+        val trends = growth.historicalTrends
+        val p = profit.rawInputs
+        val d = debt.rawInputs
 
         return """
             ${intel.companyName} | ${intel.symbol} | ${intel.industry}
-            Rev ₹${String.format("%.0f", growthAnalysis.rawInputs.revenueHistory.lastOrNull() ?: 0.0)}M
+            Rev ₹${f(g.revenueHistory.lastOrNull() ?: 0.0, 0)}M
+            Growth: YoY ${f(g.revenueGrowth)}%, CAGR ${f(trends.cagr ?: 0.0)}%, vol ${f(trends.volatility)}, Trend ${trends.trend}
+            Profit: ROE ${f(p.roe)}%, ROCE ${f(p.roce)}%, OpM ${f(p.operatingMargin)}%, NetM ${f(p.netMargin)}%
+            Cash: OCF ₹${f(cash.operatingCashFlow, 0)}M, FCF ₹${f(cash.freeCashFlow, 0)}M (${if (cash.freeCashFlow > 0) "positive" else "negative"}), OCF/NI ${f(cash.ocfToNetIncome)}x
+            Debt: D/E ${f(d.debtToEquity, 2)}, IntCov ${f(d.interestCoverage)}x, CurrRatio ${f(d.currentRatio)}
+            Val: PE ${f(valuation.pe)}x, PB ${f(valuation.pb)}x, PEG ${f(valuation.peg ?: 0.0)}, EV/Rev ${f(valuation.enterpriseValueToRevenue ?: 0.0)}x
+            Own: Prom ${f(own.promoterHolding, 0)}%, pledged ${f(own.promoterPledged ?: 0.0, 0)}%, FII ${f(own.fiiHolding ?: 0.0, 0)}%, DII ${f((own.institutionalHolding ?: 0.0) - (own.fiiHolding ?: 0.0), 0)}%
+            Peers: ROE ${f(p.roe, 0)}% vs peer median ${f(profit.peerComparison.peerMedian, 0)}%; D/E is higher than ${f(debt.peerComparison.percentile, 0)}% of peers
 
-            Growth: YoY ${String.format("%.1f", growthAnalysis.rawInputs.revenueGrowth)}%, CAGR ${String.format("%.1f", growthAnalysis.historicalTrends.cagr ?: 0.0)}%, vol ${String.format("%.1f", growthAnalysis.historicalTrends.volatility)}%, Trend ${growthAnalysis.historicalTrends.trend}
-            Profit: ROE ${String.format("%.1f", profitabilityAnalysis.rawInputs.roe)}%, ROCE ${String.format("%.1f", profitabilityAnalysis.rawInputs.roce)}%, OpM ${String.format("%.1f", profitabilityAnalysis.rawInputs.operatingMargin)}%, NetM ${String.format("%.1f", profitabilityAnalysis.rawInputs.netMargin)}%
-            Cash: OCF ₹${String.format("%.0f", cashFlowInputs.operatingCashFlow)}M, FCF ₹${String.format("%.0f", cashFlowInputs.freeCashFlow)}M, OCF/NI ${String.format("%.1f", cashFlowInputs.ocfToNetIncome)}x, FCF ${if (cashFlowInputs.freeCashFlow > 0) "up" else "down"}
-            Debt: D/E  ${String.format("%.2f", debtAnalysis.rawInputs.debtToEquity)}, IntCov ${String.format("%.1f", debtAnalysis.rawInputs.interestCoverage)}x, CurrRatio ${String.format("%.1f", debtAnalysis.rawInputs.currentRatio)}
-            Val: PE ${String.format("%.1f", valuationInputs.pe)}x, PB ${String.format("%.1f", valuationInputs.pb)}x, PEG ${String.format("%.1f", valuationInputs.peg ?: 0.0)}, EV/Revenue ${String.format("%.1f", valuationInputs.enterpriseValueToRevenue ?: 0.0)}x
-            Own: Prom ${String.format("%.0f", ownershipInputs.promoterHolding)}%, pledge ${String.format("%.0f", ownershipInputs.promoterPledged ?: 0.0)}%, FII ${String.format("%.0f", ownershipInputs.fiiHolding ?: 0.0)}%, DII ${String.format("%.0f", (ownershipInputs.institutionalHolding ?: 0.0) - (ownershipInputs.fiiHolding ?: 0.0))}%
-            Peers (company/median): OpM ${String.format("%.0f", profitabilityAnalysis.rawInputs.operatingMargin)}/${String.format("%.0f", profitabilityAnalysis.peerComparison.medianMetric)}%, ROE ${String.format("%.0f", profitabilityAnalysis.rawInputs.roe)}/${String.format("%.0f", profitabilityAnalysis.peerComparison.medianMetric)}%, D/E  (${String.format("%.0f", debtAnalysis.peerComparison.percentile)}th percentile)
-
-            Explain simply for beginners. Use only supplied facts; no invented facts or investment advice. Explain terms as needed. Return JSON only:
+            Explain for a complete beginner in plain everyday words; avoid finance jargon, or explain any term in a few words. Use only the facts above; invent no numbers or facts; give no buy/sell/hold advice. Return JSON only:
             {"summary":"100-150 words","strengths":["...","..."],"risks":["...","..."],"thingsToWatch":["...","..."]}
-        """.trimMargin()
-
-
-
+        """.trimIndent()
     }
+
+    private fun f(value: Double, decimals: Int = 1) = String.format(Locale.ROOT, "%.${decimals}f", value)
 }

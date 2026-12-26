@@ -4,9 +4,9 @@ import com.example.model.AiResponse
 
 class ResponseValidator {
     private companion object {
-        const val MAX_SUMMARY_LENGTH = 500
+        const val MAX_SUMMARY_LENGTH = 1100
         val BUY_SELL_KEYWORDS = setOf("buy", "sell", "hold", "bullish", "bearish", "long", "short")
-        val INVENTED_NUMBER_REGEX = Regex("""(?<!\d)\d+(?:\.\d+)?%?\s*(?:billion|million|thousand|M|B|K|dollars?|rupees?|INR|USD)""", RegexOption.IGNORE_CASE)
+        val INVENTED_NUMBER_REGEX = Regex("""(?<!\d)\d+(?:\.\d+)?%?\s*(?:billion|million|thousand|M|B|K|dollars?|rupees?|INR|USD)\b""", RegexOption.IGNORE_CASE)
     }
     
     fun validate(response: AiResponse): ValidationResult {
@@ -57,7 +57,7 @@ class ResponseValidator {
             response.thingsToWatch.joinToString(" ")
         ).lowercase()
         
-        val foundKeywords = BUY_SELL_KEYWORDS.filter { combinedText.contains(it) }
+        val foundKeywords = BUY_SELL_KEYWORDS.filter { Regex("\\b$it\\b").containsMatchIn(combinedText) }
         if (foundKeywords.isNotEmpty()) {
             warnings.add("Response contains restricted words: ${foundKeywords.joinToString(", ")}")
         }

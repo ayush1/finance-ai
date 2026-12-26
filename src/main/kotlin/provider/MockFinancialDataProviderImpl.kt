@@ -4,7 +4,9 @@ import com.example.model.CompanyFinancialData
 import com.example.model.domain.*
 
 class MockFinancialDataProviderImpl : FinancialDataProvider {
-    override fun getCompany(symbol: String): CompanyFinancialData {
+    override fun symbols(): List<String> = listOf("INFY", "TCS")
+
+    override fun getCompany(symbol: String): CompanyFinancialData? {
         // Mock data organized by 7 dimensions
         return when (symbol.uppercase()) {
             "INFY" -> CompanyFinancialData(
@@ -109,50 +111,7 @@ class MockFinancialDataProviderImpl : FinancialDataProvider {
                     fiiHolding = 15.0
                 )
             )
-            else -> CompanyFinancialData(
-                symbol = symbol,
-                companyName = symbol,
-                industry = "Unknown",
-                business = BusinessInputs(
-                    revenue = 0.0,
-                    operatingMargin = 0.0,
-                    netMargin = 0.0,
-                    segmentDiversity = 1
-                ),
-                growth = GrowthInputs(
-                    revenueGrowth = 0.0,
-                    revenueHistory = emptyList()
-                ),
-                profitability = ProfitabilityInputs(
-                    roe = 0.0,
-                    roce = 0.0,
-                    operatingMargin = 0.0,
-                    netMargin = 0.0,
-                    profitHistory = emptyList()
-                ),
-                cashFlow = CashFlowInputs(
-                    operatingCashFlow = 0.0,
-                    freeCashFlow = 0.0,
-                    capex = 0.0,
-                    ocfToNetIncome = 0.0,
-                    cashFlowHistory = emptyList()
-                ),
-                debt = DebtInputs(
-                    debtToEquity = 0.0,
-                    interestCoverage = 0.0,
-                    currentRatio = 0.0,
-                    totalDebt = 0.0,
-                    equity = 0.0,
-                    debtHistory = emptyList()
-                ),
-                valuation = ValuationInputs(
-                    pe = 20.0,
-                    pb = 1.0
-                ),
-                ownership = OwnershipInputs(
-                    promoterHolding = 0.0
-                )
-            )
+            else -> null
         }
     }
 }
