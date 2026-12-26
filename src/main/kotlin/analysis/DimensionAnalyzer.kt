@@ -78,7 +78,7 @@ abstract class DimensionAnalyzer<T> {
      * Determine trend direction
      */
     protected fun determineTrend(values: List<Double>): String {
-        if (values.size < 2) return "Insufficient Data"
+        if (values.size < 4) return "Insufficient Data"
         
         val recent = values.takeLast(3).average()
         val earlier = values.dropLast(3).average()
