@@ -5,6 +5,7 @@ import com.example.ai.PromptBuilder
 import com.example.analysis.FinancialAnalyzer
 import com.example.model.AiResponse
 import com.example.provider.FakeFinancialDataProvider
+import com.example.security.SecurityConfig
 import com.example.service.AiGenerationException
 import com.example.service.CompanyService
 import io.ktor.client.request.get
@@ -42,7 +43,8 @@ class ServerTest {
         application {
             configureApp(
                 CompanyService(FakeFinancialDataProvider(), FinancialAnalyzer(), PromptBuilder(), ai),
-                ai
+                ai,
+                SecurityConfig(apiKeys = emptySet())
             )
         }
     }

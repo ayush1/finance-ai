@@ -6,6 +6,7 @@ class ResponseValidator {
     private companion object {
         const val MAX_SUMMARY_LENGTH = 1100
         val BUY_SELL_KEYWORDS = setOf("buy", "sell", "hold", "bullish", "bearish", "long", "short")
+        val JARGON_REGEX = Regex("""\b(ROE|ROCE|P/E|P/B|PEG|CAGR|EBITDA|debt-to-equity|interest cover(?:age)?|free cash flow|year-over-year|peer medians?)\b""", RegexOption.IGNORE_CASE)
         val INVENTED_NUMBER_REGEX = Regex("""(?<!\d)\d+(?:\.\d+)?%?\s*(?:billion|million|thousand|M|B|K|dollars?|rupees?|INR|USD)\b""", RegexOption.IGNORE_CASE)
     }
     
@@ -15,6 +16,7 @@ class ResponseValidator {
         
         errors.addAll(validateRequiredFields(response))
         warnings.addAll(validateNoBuySellRecommendations(response)) // downgraded to warning
+        warnings.addAll(validateNoJargon(response))
         errors.addAll(validateSummaryLength(response))
         errors.addAll(validateNoInventedNumbers(response))
         
@@ -65,6 +67,12 @@ class ResponseValidator {
         return warnings
     }
     
+    private fun validateNoJargon(response: AiResponse): List<String> {
+        val text = listOf(response.summary) + response.strengths + response.risks + response.thingsToWatch
+        val found = JARGON_REGEX.findAll(text.joinToString(" ")).map { it.value.lowercase() }.toSet()
+        return if (found.isEmpty()) emptyList() else listOf("Response uses finance jargon: ${found.joinToString(", ")}")
+    }
+
     private fun validateSummaryLength(response: AiResponse): List<String> {
         val errors = mutableListOf<String>()
         

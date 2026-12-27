@@ -7,13 +7,16 @@ Ktor (Kotlin/JVM 21) backend that turns a company's financial metrics into a pla
 | Endpoint | Description |
 |---|---|
 | `GET /health` | `{"status":"ok","ai":"mock\|openai:<model>"}` |
-| `GET /api/v1/companies/{symbol}/explanation` | 200 explanation, 400 bad symbol, 404 unknown symbol, 502 AI failure |
+| `GET /api/v1/companies/{symbol}/explanation` | Requires `X-API-Key` header. 200 explanation, 400 bad symbol, 401 missing/invalid key, 404 unknown symbol, 429 rate limited (see `Retry-After`), 502 AI or data failure |
 
 ## Configuration (environment variables)
 
 | Var | Default | Notes |
 |---|---|---|
 | `PORT` | `8080` | |
+| `API_KEYS` | _required_ | Comma-separated client keys (each 16+ chars; several allow rotation). Startup fails if unset, unless `ALLOW_NO_AUTH=true` (local dev only). `/health` stays open |
+| `RATE_LIMIT_PER_MINUTE` | `60` | Per API key (per IP for invalid keys); protects LLM and data-API spend |
+| `CORS_ALLOWED_ORIGINS` | _empty_ | Comma-separated origins, e.g. `https://app.example.com`. Empty = no cross-origin browser access (mobile/server clients are unaffected) |
 | `STOCK_API_KEY` | _required_ | indianapi.in key; startup fails if unset. Each company fetch costs one request of your plan quota |
 | `TRACKED_COMPANIES` | `TATASTEEL=Tata Steel,INFY=Infosys,TCS=Tata Consultancy Services` | `TICKER=Company Name,...`; the API looks companies up by name. These are the symbols served and refreshed |
 | `INDIAN_API_CACHE_HOURS` | `6` | In-memory cache of fetched company data (protects the quota) |
@@ -37,6 +40,7 @@ docker build -t finance-ai . && docker run -p 8080:8080 -e STOCK_API_KEY=... -e 
 
 ## Known gaps
 
+- Auth is a shared API key per client, which is not a secret inside a mobile/web app; add per-user auth (JWT) if you need user identity. Behind a reverse proxy the rate limiter sees the proxy's IP for keyless requests (needs forwarded-header support).
 - Company data is real (indianapi.in). Peer benchmarks are still placeholders (`PeerBenchmarkingService`); the API's `peerCompanyList` could feed Valuation/Profitability/Debt.
 - Not available from the API: promoter pledging, lock-in, segment count (left null/default). Loss-making companies have no P/E, so they fail with 502 until `ValuationInputs.pe` becomes nullable.
 - `database/`, `repository/`, `ingestion/`, `scheduler/` are empty stubs; stored explanations are only invalidated by TTL, prompt version (`PromptBuilder.VERSION`) or model change; refresh is change-detection polling, not tied to an earnings calendar.

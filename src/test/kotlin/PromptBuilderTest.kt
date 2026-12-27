@@ -19,21 +19,27 @@ class PromptBuilderTest {
     fun `prompt contains real figures and peer medians`() = runTest {
         val p = prompt("INFY")
         println(p)
-        assertTrue(p.contains("ROE 27.0%"), p)
-        assertTrue(p.contains("debt/equity 0.04"), p)
-        assertTrue(p.contains("P/E 25.0x"), p)
-        assertTrue(p.contains("Peer medians"), p)
+        assertTrue(p.contains("earns about 27.0 a year"), p)
+        assertTrue(p.contains("owes 0.04 for every 1"), p)
+        assertTrue(p.contains("25.0 times one year of profit"), p)
+        assertTrue(p.contains("Typical similar company"), p)
     }
 
     @Test
     fun `missing optional metrics are omitted instead of shown as zero`() = runTest {
         val p = prompt("INFY")
-        assertFalse(p.contains("EV/Rev"), p)
-        assertFalse(p.contains("0.0x"), p)
+        assertFalse(p.contains("0.0 times"), p)
     }
 
     @Test
     fun `same input gives same prompt so change detection is stable`() = runTest {
         assertTrue(prompt("TCS") == prompt("TCS"))
+    }
+
+    @Test
+    fun `facts shown to the model contain no finance jargon`() = runTest {
+        val facts = prompt("INFY").substringBefore("Explain this company")
+        listOf("ROE", "ROCE", "P/E", "P/B", "PEG", "CAGR", "EBITDA", "debt/equity", "interest cover", "current ratio", "YoY", "median")
+            .forEach { assertFalse(facts.contains(it), "facts contain '$it':\n$facts") }
     }
 }
