@@ -4,7 +4,7 @@ import com.example.ai.AiClient
 import com.example.ai.PromptBuilder
 import com.example.analysis.FinancialAnalyzer
 import com.example.model.AiResponse
-import com.example.provider.MockFinancialDataProviderImpl
+import com.example.provider.FakeFinancialDataProvider
 import com.example.service.AiGenerationException
 import com.example.service.CompanyService
 import io.ktor.client.request.get
@@ -41,7 +41,7 @@ class ServerTest {
         environment { config = MapApplicationConfig() }
         application {
             configureApp(
-                CompanyService(MockFinancialDataProviderImpl(), FinancialAnalyzer(), PromptBuilder(), ai),
+                CompanyService(FakeFinancialDataProvider(), FinancialAnalyzer(), PromptBuilder(), ai),
                 ai
             )
         }
