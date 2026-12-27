@@ -9,6 +9,14 @@ import com.example.api.companyRoutes
 import com.example.database.DatabaseFactory
 import com.example.ingestion.IndianApiClient
 import com.example.provider.IndianApiFinancialDataProvider
+import com.example.security.API_RATE_LIMIT
+import com.example.security.ApiKeyAuth
+import com.example.security.ApiKeyVerifier
+import com.example.security.SecurityConfig
+import com.example.security.UnauthorizedException
+import com.example.security.configureSecurity
+import io.ktor.server.plugins.ratelimit.rateLimit
+import io.ktor.server.routing.route
 import com.example.repository.PostgresExplanationStore
 import com.example.scheduler.CompanyRefreshJob
 import com.example.service.NoOpExplanationStore
@@ -93,7 +101,9 @@ fun Application.module() {
         log.info("Refresh job enabled every {}h", refreshHours)
     }
 
-    configureApp(service, aiClient)
+    val security = SecurityConfig.fromEnv(System::getenv)
+    if (!security.authEnabled) log.warn("ALLOW_NO_AUTH=true - the API is OPEN to anyone who can reach it")
+    configureApp(service, aiClient, security)
 }
 
 private const val DEFAULT_TRACKED_COMPANIES = "TATASTEEL=Tata Steel,INFY=Infosys,TCS=Tata Consultancy Services"
@@ -109,12 +119,17 @@ internal fun parseTrackedCompanies(raw: String?): Map<String, String> =
         }
         .toMap()
 
-fun Application.configureApp(service: CompanyService, aiClient: AiClient) {
+fun Application.configureApp(service: CompanyService, aiClient: AiClient, security: SecurityConfig) {
+    val verifier = ApiKeyVerifier(security.apiKeys)
+    configureSecurity(security, verifier)
     install(CallLogging)
     install(ContentNegotiation) { json() }
     install(StatusPages) {
         exception<BadRequestException> { call, e ->
             call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "Bad request"))
+        }
+        exception<UnauthorizedException> { call, e ->
+            call.respond(HttpStatusCode.Unauthorized, ErrorResponse(e.message ?: "Unauthorized"))
         }
         exception<SymbolNotFoundException> { call, e ->
             call.respond(HttpStatusCode.NotFound, ErrorResponse(e.message ?: "Not found"))
@@ -134,6 +149,9 @@ fun Application.configureApp(service: CompanyService, aiClient: AiClient) {
     }
     routing {
         get("/health") { call.respond(HealthResponse("ok", aiClient.name)) }
-        companyRoutes(service)
+        route("/api/v1") {
+            install(ApiKeyAuth) { this.verifier = verifier }
+            rateLimit(API_RATE_LIMIT) { companyRoutes(service) }
+        }
     }
 }

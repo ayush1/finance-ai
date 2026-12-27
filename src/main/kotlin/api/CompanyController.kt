@@ -9,7 +9,7 @@ import io.ktor.server.routing.get
 private val SYMBOL_REGEX = Regex("^[A-Za-z0-9&.\\-]{1,20}$")
 
 fun Route.companyRoutes(service: CompanyService) {
-    get("/api/v1/companies/{symbol}/explanation") {
+    get("/companies/{symbol}/explanation") {
         val symbol = call.parameters["symbol"].orEmpty().trim()
         if (!SYMBOL_REGEX.matches(symbol)) throw BadRequestException("Invalid symbol")
         call.respond(service.explainCompany(symbol))

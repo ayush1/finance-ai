@@ -6,7 +6,7 @@ import java.util.Locale
 class PromptBuilder {
     companion object {
         /** Bump when the prompt changes so stored explanations are regenerated. */
-        const val VERSION = "2"
+        const val VERSION = "3"
     }
 
     fun build(intel: CompanyIntelligence): String {
@@ -24,35 +24,41 @@ class PromptBuilder {
 
         val facts = listOf(
             "${intel.companyName} | ${intel.symbol} | ${intel.industry}",
-            "Growth: revenue YoY ${f(g.revenueGrowth)}%" +
-                opt(trends.cagr, ", CAGR ") { "${f(it)}%" } + ", trend ${trends.trend}" +
-                opt(g.earningsGrowth, ", earnings growth ") { "${f(it)}%" },
-            "Profit: ROE ${f(p.roe)}%, ROCE ${f(p.roce)}%, operating margin ${f(p.operatingMargin)}%, net margin ${f(p.netMargin)}%",
-            "Cash: free cash flow ${if (cash.freeCashFlow > 0) "positive" else "negative"}, " +
-                "operating cash flow is ${f(cash.ocfToNetIncome)}x net profit",
-            "Debt: debt/equity ${f(d.debtToEquity, 2)}, interest cover ${f(d.interestCoverage)}x, current ratio ${f(d.currentRatio)}",
-            "Valuation: P/E ${f(valuation.pe)}x, P/B ${f(valuation.pb)}x" +
-                opt(valuation.peg, ", PEG ") { f(it) } +
-                opt(valuation.dividendYield, ", dividend yield ") { "${f(it)}%" },
-            "Ownership: promoters ${f(own.promoterHolding, 0)}%" +
-                opt(own.promoterPledged, ", promoter shares pledged ") { "${f(it, 0)}%" } +
-                opt(own.fiiHolding, ", foreign investors ") { "${f(it, 0)}%" },
-            "Peer medians: revenue growth ${f(growth.peerComparison.peerMedian)}%, ROE ${f(profit.peerComparison.peerMedian)}%, " +
-                "debt/equity ${f(debt.peerComparison.peerMedian, 2)}"
+            "Sales: grew ${f(g.revenueGrowth)}% over the last 12 months versus the 12 months before" +
+                opt(trends.cagr, ", and about ") { "${f(it)}% a year over the past few years" } +
+                ", overall direction ${trends.trend}" +
+                opt(g.earningsGrowth, "; profit changed by ") { "${f(it)}%" },
+            "Profit: for every 100 of sales it keeps about ${f(p.netMargin)} as profit; " +
+                "for every 100 that shareholders have put in it earns about ${f(p.roe)} a year; " +
+                "the core business keeps about ${f(p.operatingMargin)} of every 100 of sales before interest and tax",
+            "Cash: free cash after spending on equipment is ${if (cash.freeCashFlow > 0) "positive" else "negative"}" +
+                (if (cash.ocfToNetIncome > 0) "; cash from running the business is ${f(cash.ocfToNetIncome)} times its profit" else ""),
+            "Debt: owes ${f(d.debtToEquity, 2)} for every 1 of shareholders' money; " +
+                "earns ${f(d.interestCoverage)} times what it needs to pay yearly interest; " +
+                "has ${f(d.currentRatio, 2)} of short-term assets for every 1 of bills due within a year",
+            "Share price: ${f(valuation.pe)} times one year of profit; ${f(valuation.pb)} times the value of what the company owns after debts" +
+                opt(valuation.dividendYield, "; yearly dividend is ") { "${f(it)}% of the share price" },
+            "Owners: founders/promoters hold ${f(own.promoterHolding, 0)}%" +
+                opt(own.promoterPledged, ", of which ") { "${f(it, 0)}% is pledged to lenders" } +
+                opt(own.fiiHolding, "; foreign investors hold ") { "${f(it, 0)}%" },
+            "Typical similar company: sales growth ${f(growth.peerComparison.peerMedian)}%, " +
+                "earns ${f(profit.peerComparison.peerMedian)} a year per 100 of shareholders' money, " +
+                "owes ${f(debt.peerComparison.peerMedian, 2)} per 1 of shareholders' money"
         ).joinToString("\n")
 
         return """
             $facts
 
-            Write for a complete beginner, in plain everyday words; explain any finance term in a few words.
+            Explain this company to a friend who has never studied finance or investing. Use short sentences and everyday words.
             Rules:
             - Use only the facts above. Invent nothing. Give no buy/sell/hold advice.
-            - Quote the actual figures above (percentages and ratios) so each point is concrete. Never write money amounts (no currency symbols, million, billion, crore).
-            - Start the summary with the main takeaway, not with "X is a company that...". Cover growth, profitability, debt and valuation, and compare with the peer medians where useful.
-            - strengths and risks: 2-4 items each, every item tied to a specific figure. List a risk only if the facts support it; never invent one to fill space.
-            - thingsToWatch: 2-3 concrete, forward-looking items.
+            - Never use finance jargon or abbreviations: no ROE, ROCE, P/E, P/B, PEG, CAGR, EBITDA, margin, debt-to-equity, interest cover, free cash flow, current ratio, valuation, year-over-year, peer median, ratio, multiple. Say it in plain words instead, e.g. "for every 100 it sells, it keeps about 8 as profit" or "it owes less than it owns".
+            - Use a few key numbers (at most 6 in the summary), rounded to whole numbers where possible, always with a plain explanation of what the number means. Never write money amounts (no currency symbols, million, billion, crore).
+            - Call peers "similar companies". Start the summary with the main takeaway, not with "X is a company that...". Cover growth, profit, debt and whether the share price looks high or low.
+            - strengths and risks: 2-4 items each, one short plain sentence per item, tied to a specific number. List a risk only if the facts support it; never invent one to fill space.
+            - thingsToWatch: 2-3 concrete, forward-looking items in plain words.
             Return JSON only:
-            {"summary":"100-150 words","strengths":["..."],"risks":["..."],"thingsToWatch":["..."]}
+            {"summary":"80-120 words","strengths":["..."],"risks":["..."],"thingsToWatch":["..."]}
         """.trimIndent()
     }
 
