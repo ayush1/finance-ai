@@ -5,7 +5,7 @@ import com.example.model.CompanyFinancialData
 interface FinancialDataProvider {
 
     /** Returns null when the symbol is unknown. */
-    fun getCompany(symbol: String): CompanyFinancialData?
+    suspend fun getCompany(symbol: String): CompanyFinancialData?
 
     /** Symbols the refresh job keeps up to date. */
     fun symbols(): List<String>

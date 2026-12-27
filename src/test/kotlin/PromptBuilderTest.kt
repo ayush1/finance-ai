@@ -2,7 +2,7 @@ package com.example
 
 import com.example.ai.PromptBuilder
 import com.example.analysis.FinancialAnalyzer
-import com.example.provider.MockFinancialDataProviderImpl
+import com.example.provider.FakeFinancialDataProvider
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -11,7 +11,7 @@ import kotlin.test.assertTrue
 
 class PromptBuilderTest {
     private suspend fun prompt(symbol: String): String {
-        val data = MockFinancialDataProviderImpl().getCompany(symbol)!!
+        val data = FakeFinancialDataProvider().getCompany(symbol)!!
         return PromptBuilder().build(FinancialAnalyzer().analyze(data).await())
     }
 

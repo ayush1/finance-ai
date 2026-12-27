@@ -3,10 +3,10 @@ package com.example.provider
 import com.example.model.CompanyFinancialData
 import com.example.model.domain.*
 
-class MockFinancialDataProviderImpl : FinancialDataProvider {
+class FakeFinancialDataProvider : FinancialDataProvider {
     override fun symbols(): List<String> = listOf("INFY", "TCS")
 
-    override fun getCompany(symbol: String): CompanyFinancialData? {
+    override suspend fun getCompany(symbol: String): CompanyFinancialData? {
         // Mock data organized by 7 dimensions
         return when (symbol.uppercase()) {
             "INFY" -> CompanyFinancialData(

@@ -6,7 +6,7 @@ import com.example.analysis.FinancialAnalyzer
 import com.example.database.DatabaseFactory
 import com.example.model.AiResponse
 import com.example.model.CompanyExplanation
-import com.example.provider.MockFinancialDataProviderImpl
+import com.example.provider.FakeFinancialDataProvider
 import com.example.service.CompanyService
 import com.example.service.ExplanationStore
 import kotlinx.coroutines.test.runTest
@@ -47,7 +47,7 @@ class ExplanationStoreTest {
     }
 
     private fun service(ai: AiClient, store: ExplanationStore) =
-        CompanyService(MockFinancialDataProviderImpl(), FinancialAnalyzer(), PromptBuilder(), ai, store = store)
+        CompanyService(FakeFinancialDataProvider(), FinancialAnalyzer(), PromptBuilder(), ai, store = store)
 
     @Test
     fun `explanation is persisted and a fresh instance serves it without calling the AI`() = runTest {
@@ -125,7 +125,7 @@ class ExplanationStoreTest {
                 if (prompt.contains("INFY")) throw com.example.service.AiGenerationException("boom") else FakeAi().generate(prompt)
         }
         val store = FakeStore()
-        val provider = MockFinancialDataProviderImpl()
+        val provider = FakeFinancialDataProvider()
         com.example.scheduler.CompanyRefreshJob(provider, service(ai, store), 1000).runOnce()
         assertNotNull(store.rows["TCS|${PromptBuilder.VERSION}|fake"])
         assertNull(store.rows["INFY|${PromptBuilder.VERSION}|fake"])
