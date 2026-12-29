@@ -18,7 +18,12 @@ import com.example.security.configureSecurity
 import io.ktor.server.plugins.ratelimit.rateLimit
 import io.ktor.server.routing.route
 import com.example.repository.PostgresExplanationStore
+import com.example.scheduler.AlwaysLeader
 import com.example.scheduler.CompanyRefreshJob
+import com.example.scheduler.LeaderElection
+import com.example.scheduler.PostgresLeaderElection
+import com.example.ai.TokenBudget
+import com.example.service.AiBudgetExceededException
 import com.example.service.NoOpExplanationStore
 import kotlinx.coroutines.launch
 import com.example.service.AiGenerationException
@@ -48,6 +53,10 @@ data class HealthResponse(val status: String, val ai: String)
 
 fun Application.module() {
     val apiKey = System.getenv("OPENAI_API_KEY")
+    val tokenLimit = System.getenv("AI_DAILY_TOKEN_LIMIT")?.takeIf { it.isNotBlank() }?.let {
+        it.toLongOrNull()?.takeIf { n -> n >= 0 } ?: error("AI_DAILY_TOKEN_LIMIT must be a non-negative integer, got '$it'")
+    } ?: 1_000_000L
+    val budget = if (tokenLimit > 0) TokenBudget(tokenLimit) else null
     val aiClient: AiClient = if (apiKey.isNullOrBlank()) {
         check(System.getenv("ALLOW_MOCK_AI") == "true") {
             "OPENAI_API_KEY is not set (set ALLOW_MOCK_AI=true to run with fake AI text for local development)"
@@ -58,15 +67,21 @@ fun Application.module() {
         OpenAiClient(
             apiKey = apiKey,
             model = System.getenv("OPENAI_MODEL") ?: "gpt-4o-mini",
-            baseUrl = System.getenv("OPENAI_BASE_URL") ?: "https://api.openai.com/v1"
+            baseUrl = System.getenv("OPENAI_BASE_URL") ?: "https://api.openai.com/v1",
+            budget = budget
         )
     }
     monitor.subscribe(ApplicationStopped) { (aiClient as? AutoCloseable)?.close() }
 
+    var leader: LeaderElection = AlwaysLeader
     val store = System.getenv("DATABASE_URL")?.takeIf { it.isNotBlank() }?.let { url ->
         val dataSource = DatabaseFactory.connect(url)
-        monitor.subscribe(ApplicationStopped) { dataSource.close() }
         DatabaseFactory.createSchema(dataSource)
+        leader = PostgresLeaderElection(dataSource)
+        monitor.subscribe(ApplicationStopped) {
+            leader.close()
+            dataSource.close()
+        }
         log.info("Explanation store: Postgres")
         PostgresExplanationStore(dataSource)
     } ?: run {
@@ -96,7 +111,7 @@ fun Application.module() {
 
     val refreshHours = System.getenv("REFRESH_INTERVAL_HOURS")?.toLongOrNull() ?: 24L
     if (store !== NoOpExplanationStore && refreshHours > 0) {
-        val job = launch { CompanyRefreshJob(provider, service, refreshHours * 60 * 60 * 1000).run() }
+        val job = launch { CompanyRefreshJob(provider, service, refreshHours * 60 * 60 * 1000, leader = leader).run() }
         monitor.subscribe(ApplicationStopped) { job.cancel() }
         log.info("Refresh job enabled every {}h", refreshHours)
     }
@@ -133,6 +148,10 @@ fun Application.configureApp(service: CompanyService, aiClient: AiClient, securi
         }
         exception<SymbolNotFoundException> { call, e ->
             call.respond(HttpStatusCode.NotFound, ErrorResponse(e.message ?: "Not found"))
+        }
+        exception<AiBudgetExceededException> { call, e ->
+            call.application.log.error("AI budget exhausted: {}", e.message)
+            call.respond(HttpStatusCode.ServiceUnavailable, ErrorResponse("Explanations are temporarily unavailable, please try again later"))
         }
         exception<AiGenerationException> { call, e ->
             call.application.log.error("AI generation failed", e)

@@ -25,7 +25,8 @@ Ktor (Kotlin/JVM 21) backend that turns a company's financial metrics into a pla
 | `OPENAI_MODEL` | `gpt-4o-mini` | |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Any OpenAI-compatible endpoint (Groq, Gemini, ...) |
 | `DATABASE_URL` | _unset_ | Postgres (`postgres://user:pass@host:5432/db?sslmode=require` or `jdbc:postgresql://...`). Unset = in-memory cache only. Table `company_explanations` is created at startup |
-| `REFRESH_INTERVAL_HOURS` | `24` | Background job re-fetches data and calls the AI only if it changed; `0` disables. Needs `DATABASE_URL` |
+| `REFRESH_INTERVAL_HOURS` | `24` | Background job re-fetches data and calls the AI only if it changed; `0` disables. Needs `DATABASE_URL`. With several replicas only one runs it at a time (Postgres advisory lock; not compatible with transaction-pooling proxies like PgBouncer in transaction mode) |
+| `AI_DAILY_TOKEN_LIMIT` | `1000000` | Max AI tokens per UTC day, per instance; once hit, new explanations return 503 until the next day. `0` disables |
 | `EXPLANATION_TTL_HOURS` | `168` | How long a stored explanation is served before regenerating |
 
 ## Build & run
