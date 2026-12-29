@@ -8,6 +8,8 @@ import com.example.model.CompanyExplanation
 import com.example.model.CompanyFinancialData
 import com.example.provider.FinancialDataProvider
 import kotlinx.coroutines.future.await
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.slf4j.LoggerFactory
 import java.security.MessageDigest
 
@@ -24,21 +26,31 @@ class CompanyService(
 ) {
     private val log = LoggerFactory.getLogger(CompanyService::class.java)
 
+    // Fixed set of stripes keeps memory bounded however many distinct symbols are requested.
+    private val locks = Array(LOCK_STRIPES) { Mutex() }
+
+    private fun lockFor(key: String) = locks[Math.floorMod(key.hashCode(), LOCK_STRIPES)]
+
+    /** Concurrent requests for the same symbol share one generation: the others wait, then hit the cache. */
     suspend fun explainCompany(symbol: String): CompanyExplanation {
         val key = symbol.trim().uppercase()
         cache.get(key)?.let { return it }
 
-        val stored = runCatching {
-            store.find(key, PromptBuilder.VERSION, aiClient.name, clock() - storeTtlMillis)
-        }.onFailure { log.warn("Explanation store read failed for {}", key, it) }.getOrNull()
-        if (stored != null) {
-            cache.put(key, stored)
-            return stored
-        }
+        return lockFor(key).withLock {
+            cache.get(key)?.let { return@withLock it }
 
-        val financialData = financialDataProvider.getCompany(key) ?: throw SymbolNotFoundException(key)
-        val prompt = buildPrompt(financialData)
-        return generateAndStore(key, financialData.companyName, prompt)
+            val stored = runCatching {
+                store.find(key, PromptBuilder.VERSION, aiClient.name, clock() - storeTtlMillis)
+            }.onFailure { log.warn("Explanation store read failed for {}", key, it) }.getOrNull()
+            if (stored != null) {
+                cache.put(key, stored)
+                return@withLock stored
+            }
+
+            val financialData = financialDataProvider.getCompany(key) ?: throw SymbolNotFoundException(key)
+            val prompt = buildPrompt(financialData)
+            generateAndStore(key, financialData.companyName, prompt)
+        }
     }
 
     enum class RefreshOutcome { UNCHANGED, REGENERATED }
@@ -46,15 +58,18 @@ class CompanyService(
     /** Re-fetches data and calls the AI only if the prompt differs from the stored one. */
     suspend fun refreshCompany(symbol: String): RefreshOutcome {
         val key = symbol.trim().uppercase()
-        val financialData = financialDataProvider.getCompany(key) ?: throw SymbolNotFoundException(key)
-        val prompt = buildPrompt(financialData)
-        val storedHash = store.findDataHash(key, PromptBuilder.VERSION, aiClient.name)
-        if (storedHash == sha256(prompt)) {
-            store.touch(key, PromptBuilder.VERSION, aiClient.name)
-            return RefreshOutcome.UNCHANGED
+        return lockFor(key).withLock {
+            val financialData = financialDataProvider.getCompany(key) ?: throw SymbolNotFoundException(key)
+            val prompt = buildPrompt(financialData)
+            val storedHash = store.findDataHash(key, PromptBuilder.VERSION, aiClient.name)
+            if (storedHash == sha256(prompt)) {
+                store.touch(key, PromptBuilder.VERSION, aiClient.name)
+                RefreshOutcome.UNCHANGED
+            } else {
+                generateAndStore(key, financialData.companyName, prompt)
+                RefreshOutcome.REGENERATED
+            }
         }
-        generateAndStore(key, financialData.companyName, prompt)
-        return RefreshOutcome.REGENERATED
     }
 
     private suspend fun buildPrompt(financialData: CompanyFinancialData): String =
@@ -86,4 +101,8 @@ class CompanyService(
 
     private fun sha256(text: String) =
         MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+
+    private companion object {
+        const val LOCK_STRIPES = 256
+    }
 }

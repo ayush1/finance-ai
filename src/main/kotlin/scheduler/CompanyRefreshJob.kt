@@ -1,6 +1,7 @@
 package com.example.scheduler
 
 import com.example.provider.FinancialDataProvider
+import com.example.service.AiBudgetExceededException
 import com.example.service.CompanyService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -14,14 +15,15 @@ class CompanyRefreshJob(
     private val provider: FinancialDataProvider,
     private val service: CompanyService,
     private val intervalMillis: Long,
-    private val initialDelayMillis: Long = 60_000
+    private val initialDelayMillis: Long = 60_000,
+    private val leader: LeaderElection = AlwaysLeader
 ) {
     private val log = LoggerFactory.getLogger(CompanyRefreshJob::class.java)
 
     suspend fun run() {
         delay(initialDelayMillis)
         while (true) {
-            runOnce()
+            if (leader.isLeader()) runOnce() else log.info("Another instance is the refresh leader; skipping this cycle")
             delay(intervalMillis)
         }
     }
@@ -38,6 +40,10 @@ class CompanyRefreshJob(
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: AiBudgetExceededException) {
+                log.warn("{}; stopping this refresh cycle", e.message)
+                failed++
+                break
             } catch (e: Exception) {
                 failed++
                 log.warn("Refresh failed for {}", symbol, e)
