@@ -1,26 +1,17 @@
 package com.example.model
 
-/**
- * Peer benchmark data for comparative analysis
- * Contains industry/competitor metrics
- */
-data class PeerBenchmark(
-    val metric: String,
-    val industryAverage: Double,
-    val industryMedian: Double,
-    val industryPercentile: Double,  // Where does this company stand (0-100)
-    val peer75thPercentile: Double,
-    val peer25thPercentile: Double
+/** Metric values of similar listed companies, taken from the stock data API's peer list. */
+data class PeerData(
+    val roe: List<Double> = emptyList(),
+    val netMargin: List<Double> = emptyList(),
+    val pe: List<Double> = emptyList()
 )
 
-/**
- * Assessment based on peer comparison
- */
-data class PeerComparativeAssessment(
-    val revenueAssessment: String,
-    val revenuePercentile: Double,
-    val debtAssessment: String,
-    val debtPercentile: Double,
-    val profitabilityAssessment: String,
-    val profitabilityPercentile: Double
-)
+/** Medians across similar companies; a metric is null when too few peers report it. */
+data class PeerSummary(
+    val roe: Double? = null,
+    val netMargin: Double? = null,
+    val pe: Double? = null
+) {
+    val isEmpty get() = roe == null && netMargin == null && pe == null
+}

@@ -58,6 +58,13 @@ class IndianApiTest {
     }
 
     @Test
+    fun `peer metrics come from the peer list in the response`() {
+        val peers = IndianApiMapper.map("TATASTEEL", root)!!.peers
+        assertTrue(peers.roe.size >= 3 && peers.netMargin.size >= 3 && peers.pe.size >= 3)
+        assertTrue(peers.pe.all { it > 0 })
+    }
+
+    @Test
     fun `payload without a company is treated as unknown`() {
         assertNull(IndianApiMapper.map("X", buildJsonObject { put("message", "not found") }))
     }

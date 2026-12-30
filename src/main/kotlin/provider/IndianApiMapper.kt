@@ -1,6 +1,7 @@
 package com.example.provider
 
 import com.example.model.CompanyFinancialData
+import com.example.model.PeerData
 import com.example.model.domain.*
 import com.example.service.FinancialDataException
 import kotlinx.serialization.json.JsonArray
@@ -131,7 +132,21 @@ object IndianApiMapper {
                 promoterHolding = promoter!!,
                 institutionalHolding = listOfNotNull(fii, mf).takeIf { it.isNotEmpty() }?.sum(),
                 fiiHolding = fii
-            )
+            ),
+            peers = peers(root)
+        )
+    }
+
+    private fun peers(root: JsonObject): PeerData {
+        val list = (root.obj("companyProfile")?.get("peerCompanyList") as? JsonArray).orEmpty()
+            .mapNotNull { it as? JsonObject }
+        // A loss-making peer has no meaningful P/E, so non-positive values are dropped.
+        fun values(key: String, positiveOnly: Boolean = false) =
+            list.mapNotNull { it[key].num() }.filter { !positiveOnly || it > 0 }
+        return PeerData(
+            roe = values("returnOnAverageEquityTrailing12Month"),
+            netMargin = values("netProfitMarginPercentTrailing12Month"),
+            pe = values("priceToEarningsValueRatio", positiveOnly = true)
         )
     }
 

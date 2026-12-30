@@ -23,6 +23,14 @@ class PromptBuilderTest {
         assertTrue(p.contains("owes 0.04 for every 1"), p)
         assertTrue(p.contains("25.0 times one year of profit"), p)
         assertTrue(p.contains("Typical similar company"), p)
+        assertTrue(p.contains("about 17.0 as profit"), p)
+        assertTrue(p.contains("earn about 24.0 a year"), p)
+        assertTrue(p.contains("about 26.0 times one year of profit"), p)
+    }
+
+    @Test
+    fun `no similar-company line when peer data is missing`() = runTest {
+        assertFalse(prompt("TCS").contains("Typical similar company"))
     }
 
     @Test

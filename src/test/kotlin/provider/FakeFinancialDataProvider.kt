@@ -1,6 +1,7 @@
 package com.example.provider
 
 import com.example.model.CompanyFinancialData
+import com.example.model.PeerData
 import com.example.model.domain.*
 
 class FakeFinancialDataProvider : FinancialDataProvider {
@@ -58,6 +59,11 @@ class FakeFinancialDataProvider : FinancialDataProvider {
                     institutionalHolding = 18.0,
                     promoterPledged = 5.0,
                     fiiHolding = 12.0
+                ),
+                peers = PeerData(
+                    roe = listOf(20.0, 24.0, 28.0),
+                    netMargin = listOf(15.0, 17.0, 19.0),
+                    pe = listOf(22.0, 26.0, 30.0)
                 )
             )
             "TCS" -> CompanyFinancialData(
