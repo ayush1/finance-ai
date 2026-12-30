@@ -2,6 +2,7 @@ package com.example.analysis
 
 import com.example.model.CompanyFinancialData
 import com.example.model.CompanyIntelligence
+import com.example.model.PeerSummary
 import java.util.concurrent.CompletableFuture
 
 /**
@@ -15,8 +16,7 @@ class FinancialAnalyzer(
     private val cashFlowAnalyzer: CashFlowAnalyzer = CashFlowAnalyzer(),
     private val debtAnalyzer: DebtAnalyzer = DebtAnalyzer(),
     private val valuationAnalyzer: ValuationAnalyzer = ValuationAnalyzer(),
-    private val ownershipAnalyzer: OwnershipAnalyzer = OwnershipAnalyzer(),
-    private val peerBenchmarkingService: PeerBenchmarkingService = PeerBenchmarkingService()
+    private val ownershipAnalyzer: OwnershipAnalyzer = OwnershipAnalyzer()
 ) {
     
     /**
@@ -24,24 +24,16 @@ class FinancialAnalyzer(
      * All 7 dimensions analyzed in parallel
      */
     fun analyze(financialData: CompanyFinancialData): CompletableFuture<CompanyIntelligence> {
-        // Run all 7 analyzers in parallel
-        // Fetch mock peer data for each primary metric so analyzers can perform peer comparisons
-        val revenuePeers = peerBenchmarkingService.fetchPeerValues("revenue", financialData.industry, financialData.business.revenue)
-        val growthPeers = peerBenchmarkingService.fetchPeerValues("revenueGrowth", financialData.industry, financialData.growth.revenueGrowth)
-        val profitabilityPeers = peerBenchmarkingService.fetchPeerValues("roe", financialData.industry, financialData.profitability.roe)
-        val debtPeers = peerBenchmarkingService.fetchPeerValues("debtToEquity", financialData.industry, financialData.debt.debtToEquity)
-        val cashFlowPeers = peerBenchmarkingService.fetchPeerValues("cashFlow", financialData.industry, financialData.cashFlow.freeCashFlow)
-        val valuationPeers = peerBenchmarkingService.fetchPeerValues("pe", financialData.industry, financialData.valuation.pe)
-        val ownershipPeers = peerBenchmarkingService.fetchPeerValues("promoterHolding", financialData.industry, financialData.ownership.promoterHolding)
+        // The stock data API only supplies peer ROE, net margin and P/E, so other dimensions are compared without peers.
+        val peers = financialData.peers
+        val businessFuture = businessAnalyzer.analyze(financialData.business, null)
+        val growthFuture = growthAnalyzer.analyze(financialData.growth, null)
+        val profitabilityFuture = profitabilityAnalyzer.analyze(financialData.profitability, peers.roe.enoughPeers())
+        val cashFlowFuture = cashFlowAnalyzer.analyze(financialData.cashFlow, null)
+        val debtFuture = debtAnalyzer.analyze(financialData.debt, null)
+        val valuationFuture = valuationAnalyzer.analyze(financialData.valuation, peers.pe.enoughPeers())
+        val ownershipFuture = ownershipAnalyzer.analyze(financialData.ownership, null)
 
-        val businessFuture = businessAnalyzer.analyze(financialData.business, revenuePeers)
-        val growthFuture = growthAnalyzer.analyze(financialData.growth, growthPeers)
-        val profitabilityFuture = profitabilityAnalyzer.analyze(financialData.profitability, profitabilityPeers)
-        val cashFlowFuture = cashFlowAnalyzer.analyze(financialData.cashFlow, cashFlowPeers)
-        val debtFuture = debtAnalyzer.analyze(financialData.debt, debtPeers)
-        val valuationFuture = valuationAnalyzer.analyze(financialData.valuation, valuationPeers)
-        val ownershipFuture = ownershipAnalyzer.analyze(financialData.ownership, ownershipPeers)
-        
         // Compose all results
         return CompletableFuture.allOf(
             businessFuture, growthFuture, profitabilityFuture, cashFlowFuture,
@@ -68,11 +60,24 @@ class FinancialAnalyzer(
                 debtAnalysis = debtAnalysis,
                 valuationAnalysis = valuationAnalysis,
                 ownershipAnalysis = ownershipAnalysis,
+                peerSummary = PeerSummary(
+                    roe = peers.roe.enoughPeers()?.median(),
+                    netMargin = peers.netMargin.enoughPeers()?.median(),
+                    pe = peers.pe.enoughPeers()?.median()
+                ),
                 notes = notes
             )
         }
     }
     
+    private fun List<Double>.enoughPeers(): List<Double>? = takeIf { it.size >= MIN_PEERS }
+
+    private fun List<Double>.median(): Double {
+        val sorted = sorted()
+        val mid = sorted.size / 2
+        return if (sorted.size % 2 == 0) (sorted[mid - 1] + sorted[mid]) / 2.0 else sorted[mid]
+    }
+
     private fun buildNotes(data: CompanyFinancialData): List<String> {
         val notes = mutableListOf<String>()
         
@@ -94,5 +99,9 @@ class FinancialAnalyzer(
         }
         
         return notes
+    }
+
+    private companion object {
+        const val MIN_PEERS = 3
     }
 }

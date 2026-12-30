@@ -1,12 +1,13 @@
 package com.example.ai
 
 import com.example.model.CompanyIntelligence
+import com.example.model.PeerSummary
 import java.util.Locale
 
 class PromptBuilder {
     companion object {
         /** Bump when the prompt changes so stored explanations are regenerated. */
-        const val VERSION = "3"
+        const val VERSION = "4"
     }
 
     fun build(intel: CompanyIntelligence): String {
@@ -41,10 +42,8 @@ class PromptBuilder {
             "Owners: founders/promoters hold ${f(own.promoterHolding, 0)}%" +
                 opt(own.promoterPledged, ", of which ") { "${f(it, 0)}% is pledged to lenders" } +
                 opt(own.fiiHolding, "; foreign investors hold ") { "${f(it, 0)}%" },
-            "Typical similar company: sales growth ${f(growth.peerComparison.peerMedian)}%, " +
-                "earns ${f(profit.peerComparison.peerMedian)} a year per 100 of shareholders' money, " +
-                "owes ${f(debt.peerComparison.peerMedian, 2)} per 1 of shareholders' money"
-        ).joinToString("\n")
+            similarCompanies(intel.peerSummary)
+        ).filter { it.isNotEmpty() }.joinToString("\n")
 
         return """
             $facts
@@ -60,6 +59,16 @@ class PromptBuilder {
             Return JSON only:
             {"summary":"80-120 words","strengths":["..."],"risks":["..."],"thingsToWatch":["..."]}
         """.trimIndent()
+    }
+
+    private fun similarCompanies(peers: PeerSummary): String {
+        if (peers.isEmpty) return ""
+        val parts = listOfNotNull(
+            peers.netMargin?.let { "for every 100 of sales they keep about ${f(it)} as profit" },
+            peers.roe?.let { "for every 100 that shareholders have put in they earn about ${f(it)} a year" },
+            peers.pe?.let { "their share prices are about ${f(it)} times one year of profit" }
+        )
+        return "Typical similar company: " + parts.joinToString("; ")
     }
 
     private fun <T : Any> opt(value: T?, label: String, render: (T) -> String) =

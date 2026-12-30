@@ -22,5 +22,6 @@ data class CompanyIntelligence(
     val valuationAnalysis: DimensionAnalysis<ValuationInputs>,
     val ownershipAnalysis: DimensionAnalysis<OwnershipInputs>,
     
+    val peerSummary: PeerSummary = PeerSummary(),
     val notes: List<String> = emptyList(),        // General observations
 )

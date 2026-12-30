@@ -21,5 +21,6 @@ data class CompanyFinancialData(
     val debt: DebtInputs,
     val valuation: ValuationInputs,
     val ownership: OwnershipInputs,
-    
+
+    val peers: PeerData = PeerData()
 )
